@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>استودیو کارکتر سه‌بعدی | Three.js GLTF</title>
+  <meta name="description" content="نمایش و حرکت‌دادن کارکترهای سه‌بعدی واقعی ایمپورت‌شده از اینترنت با فرمت GLB در Three.js" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Ccircle cx='16' cy='11' r='4' fill='%23fff'/%3E%3Cpath d='M9 24c0-4 3-7 7-7s7 3 7 7' fill='%23fff'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/jsm/"
+      }
+    }
+  </script>
+</head>
+<body data-theme="light">
+  <canvas id="scene-canvas" aria-label="صحنه سه‌بعدی کارکتر"></canvas>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <div id="loading-text" class="loading-text">در حال بارگذاری کارکتر سه‌بعدی...</div>
+      <div id="loading-sub" class="loading-sub">RobotExpressive.glb</div>
+    </div>
+  </div>
+
+  <!-- Top Bar -->
+  <header class="top-bar">
+    <div class="brand-card">
+      <h1 class="brand-title">استودیو کارکتر سه‌بعدی</h1>
+      <p class="brand-subtitle">مدل‌های واقعی glTF/GLB از مخزن رسمی Three.js</p>
+    </div>
+
+    <div class="character-switcher" role="tablist" aria-label="انتخاب کارکتر">
+      <button class="char-btn active" data-char="robot" role="tab" aria-selected="true">ربات</button>
+      <button class="char-btn" data-char="fox" role="tab" aria-selected="false">روباه</button>
+      <button class="char-btn" data-char="horse" role="tab" aria-selected="false">اسب</button>
+    </div>
+
+    <div class="top-actions">
+      <button id="btn-autorotate" class="icon-btn" title="چرخش خودکار دوربین" aria-label="چرخش خودکار دوربین">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+          <path d="M21 3v5h-5" />
+        </svg>
+      </button>
+      <button id="btn-reset-cam" class="icon-btn" title="بازنشانی دوربین" aria-label="بازنشانی دوربین">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M3 12h3m12 0h3M12 3v3m0 12v3" />
+        </svg>
+      </button>
+      <button id="btn-theme" class="icon-btn" title="تغییر تم روشن / تاریک" aria-label="تغییر تم">
+        <svg id="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+        <svg id="icon-sun" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="5" />
+          <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Live Status Strip -->
+  <div class="status-chip" aria-live="polite">
+    <span class="status-dot"></span>
+    <span id="status-anim">راه‌رفتن</span>
+    <span class="status-sep">·</span>
+    <span id="status-mode">گشت آزاد</span>
+    <span class="status-sep">·</span>
+    <span id="status-pos" class="mono" dir="ltr">0.0, 0.0</span>
+  </div>
+
+  <!-- Touch / Keyboard D-Pad (shown in keyboard mode) -->
+  <div id="dpad" class="dpad hidden" aria-label="کنترل جهت حرکت">
+    <button class="dpad-btn up" data-key="KeyW" aria-label="جلو">▲</button>
+    <div class="dpad-mid">
+      <button class="dpad-btn" data-key="KeyD" aria-label="راست">▶</button>
+      <button class="dpad-btn jump" data-key="Space" aria-label="پرش">پرش</button>
+      <button class="dpad-btn" data-key="KeyA" aria-label="چپ">◀</button>
+    </div>
+    <button class="dpad-btn down" data-key="KeyS" aria-label="عقب">▼</button>
+    <div class="dpad-hint">WASD / فلش‌ها · Shift برای دویدن · Space برای پرش</div>
+  </div>
+
+  <!-- Control Panel -->
+  <aside id="control-panel" class="control-panel">
+    <button id="btn-toggle-panel" class="panel-toggle" aria-expanded="true" aria-controls="panel-body">
+      <span>تنظیمات و انیمیشن‌ها</span>
+      <svg class="chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="6 9 12 15 18 9" />
+      </svg>
+    </button>
+
+    <div id="panel-body" class="panel-body">
+      <!-- Movement mode -->
+      <section class="panel-section">
+        <div class="section-label">حالت حرکت در صحنه</div>
+        <div class="segmented" role="group" aria-label="حالت حرکت">
+          <button class="seg-btn active" data-mode="roam">گشت آزاد</button>
+          <button class="seg-btn" data-mode="manual">کیبورد</button>
+          <button class="seg-btn" data-mode="inplace">درجا</button>
+        </div>
+      </section>
+
+      <!-- Speed & Playback -->
+      <section class="panel-section">
+        <div class="section-row">
+          <span class="section-label">سرعت حرکت</span>
+          <span id="speed-val" class="mono value-pill">1.0x</span>
+        </div>
+        <div class="playback-row">
+          <button id="btn-playpause" class="play-btn" title="توقف یا پخش انیمیشن" aria-label="توقف یا پخش">
+            <svg id="icon-pause" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+              <rect x="6" y="4" width="4" height="16" rx="1" />
+              <rect x="14" y="4" width="4" height="16" rx="1" />
+            </svg>
+            <svg id="icon-play" class="hidden" viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+              <polygon points="6 4 20 12 6 20 6 4" />
+            </svg>
+          </button>
+          <input id="speed-slider" type="range" min="0.2" max="2.5" step="0.1" value="1" />
+        </div>
+      </section>
+
+      <!-- Animations -->
+      <section class="panel-section">
+        <div class="section-row">
+          <span class="section-label">انیمیشن‌ها</span>
+          <span id="anim-count" class="value-pill mono">14</span>
+        </div>
+        <div id="anim-grid" class="anim-grid"></div>
+      </section>
+
+      <!-- Facial Expressions (RobotExpressive only) -->
+      <section id="expressions-section" class="panel-section">
+        <div class="section-label">حالت چهره</div>
+        <div id="expressions-list" class="expressions-list"></div>
+      </section>
+
+      <!-- Model Metadata Footer -->
+      <section class="panel-footer">
+        <div id="model-info" class="model-info"></div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Error Banner -->
+  <div id="error-banner" class="error-banner hidden" role="alert"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
